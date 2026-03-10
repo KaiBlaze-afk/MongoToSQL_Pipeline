@@ -1,7 +1,3 @@
-# =============================================================================
-# modules/loader/schema.py — Table DDL, creation, and schema evolution
-# =============================================================================
-
 import logging
 
 import pymysql.cursors
@@ -11,13 +7,6 @@ from modules.transformer import infer_mysql_type
 
 logger = logging.getLogger(__name__)
 
-# ── Fixed columns present in every migrated table ────────────────────────────
-# id           — auto-increment surrogate (survives soft-delete + re-insert cycles)
-# synthetic_pk — stable row identity: {_id}__{array_field}:{idx}...
-# _id          — original MongoDB document id
-# is_deleted   — soft-delete flag (0 = active, 1 = deleted)
-# updated_at   — mirrored from MongoDB; used as the incremental watermark
-
 FIXED_DDL: dict[str, str] = {
     "id":           "INT AUTO_INCREMENT PRIMARY KEY",
     "synthetic_pk": "VARCHAR(768) NOT NULL",
@@ -26,7 +15,6 @@ FIXED_DDL: dict[str, str] = {
     "updated_at":   "DATETIME",
 }
 FIXED_COLS: set[str] = set(FIXED_DDL)
-
 
 def table_exists(conn, table_name: str) -> bool:
     cur = conn.cursor()
@@ -39,9 +27,8 @@ def table_exists(conn, table_name: str) -> bool:
     cur.close()
     return exists
 
-
 def get_table_columns(conn, table_name: str) -> dict[str, str]:
-    """Return {column_name: COLUMN_TYPE} for an existing table."""
+
     cur = conn.cursor()
     cur.execute(
         "SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.columns "
@@ -53,12 +40,8 @@ def get_table_columns(conn, table_name: str) -> dict[str, str]:
     cur.close()
     return cols
 
-
 def create_table(conn, table_name: str, df) -> None:
-    """
-    CREATE TABLE inferred from a DataFrame.
-    Fixed columns are defined explicitly; dynamic columns are type-inferred.
-    """
+
     col_defs = []
 
     for col, ddl in FIXED_DDL.items():
@@ -89,13 +72,8 @@ def create_table(conn, table_name: str, df) -> None:
     cur.close()
     logger.debug("Created table `%s`.", table_name)
 
-
 def evolve_schema(conn, table_name: str, df) -> list[str]:
-    """
-    Add any columns present in df but missing from the MySQL table.
-    MySQL automatically sets existing rows to NULL for new columns.
-    Returns the list of newly added column names.
-    """
+
     existing = get_table_columns(conn, table_name)
     added = []
     cur = conn.cursor()

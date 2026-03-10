@@ -1,12 +1,7 @@
-# =============================================================================
-# modules/loader/connection.py — MySQL connection management
-# =============================================================================
-
 import pymysql
 import pymysql.cursors
 
 from modules.config import MYSQL_CONFIG
-
 
 def _connect(with_db: bool = True) -> pymysql.connections.Connection:
     cfg = {
@@ -20,9 +15,8 @@ def _connect(with_db: bool = True) -> pymysql.connections.Connection:
         cfg["db"] = MYSQL_CONFIG["database"]
     return pymysql.connect(**cfg)
 
-
 def ensure_database() -> None:
-    """Create the target MySQL database if it does not exist."""
+
     conn = _connect(with_db=False)
     cur  = conn.cursor()
     db   = MYSQL_CONFIG["database"]
@@ -34,7 +28,6 @@ def ensure_database() -> None:
     cur.close()
     conn.close()
 
-
 def get_connection() -> pymysql.connections.Connection:
-    """Return an open connection to the target MySQL database."""
+
     return _connect(with_db=True)

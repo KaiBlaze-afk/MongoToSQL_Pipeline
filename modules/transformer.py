@@ -1,14 +1,3 @@
-# =============================================================================
-# modules/transformer.py — Flatten nested MongoDB documents → pandas DataFrame
-#
-# Rules:
-#   • dict  → flatten inline, keys joined with "_"
-#   • list  → explode (one row per element)
-#   • multiple lists at same level → cartesian cross-join
-#   • lists inside lists → recursive explode
-#   • synthetic_pk = "{_id}__{field}:{idx}__..." or "{_id}__scalar"
-# =============================================================================
-
 import json
 import logging
 from datetime import datetime
@@ -21,8 +10,6 @@ from bson import ObjectId
 
 logger = logging.getLogger(__name__)
 
-# ── MySQL type priority list ──────────────────────────────────────────────────
-# bool MUST come before int — bool is a subclass of int in Python
 _TYPE_MAP = [
     (bool,     "TINYINT(1)"),
     (int,      "BIGINT"),
@@ -32,7 +19,6 @@ _TYPE_MAP = [
     (str,      "TEXT"),
 ]
 
-# ISO 8601 patterns tried in order (most specific first)
 _DATETIME_FORMATS = [
     "%Y-%m-%dT%H:%M:%SZ",
     "%Y-%m-%dT%H:%M:%S.%fZ",
@@ -44,7 +30,6 @@ _DATETIME_FORMATS = [
     "%Y-%m-%d",
 ]
 
-
 def _parse_datetime_string(val: str) -> datetime | None:
     for fmt in _DATETIME_FORMATS:
         try:
@@ -53,9 +38,8 @@ def _parse_datetime_string(val: str) -> datetime | None:
             continue
     return None
 
-
 def convert_value(val: Any) -> Any:
-    """Convert a raw MongoDB value to a MySQL-safe Python type."""
+
     if val is None:
         return None
     if isinstance(val, float) and np.isnan(val):
@@ -75,9 +59,8 @@ def convert_value(val: Any) -> Any:
         return json.dumps(val, default=str)
     return val
 
-
 def infer_mysql_type(series: pd.Series) -> str:
-    """Infer the best MySQL column type from a pandas Series."""
+
     non_null = series.dropna()
     if non_null.empty:
         return "TEXT"
@@ -87,17 +70,8 @@ def infer_mysql_type(series: pd.Series) -> str:
             return sql_type
     return "TEXT"
 
-
-# ── Core recursive flattening ─────────────────────────────────────────────────
-
 def _flatten(doc: dict, prefix: str = "") -> list[tuple[dict, dict]]:
-    """
-    Recursively flatten a document dict.
 
-    Returns list of (flat_row, index_sig) tuples where:
-      flat_row   — flat column→value dict
-      index_sig  — {array_field: index} used to build synthetic_pk
-    """
     base_row: dict = {}
     explosion_groups: list[list[tuple[dict, dict]]] = []
 
@@ -144,21 +118,15 @@ def _flatten(doc: dict, prefix: str = "") -> list[tuple[dict, dict]]:
 
     return result
 
-
 def _make_synthetic_pk(doc_id: str, index_sig: dict) -> str:
-    """
-    Build a stable, deterministic synthetic PK.
-      No arrays:    "{doc_id}__scalar"
-      With arrays:  "{doc_id}__{field1}:{idx1}__{field2}:{idx2}..."
-    """
+
     if not index_sig:
         return f"{doc_id}__scalar"
     parts = "__".join(f"{k}:{v}" for k, v in sorted(index_sig.items()))
     return f"{doc_id}__{parts}"
 
-
 def document_to_dataframe(doc: dict) -> pd.DataFrame:
-    """Convert a single MongoDB document to a pandas DataFrame."""
+
     doc_id = str(doc.get("_id", ""))
     rows = []
     for flat_row, index_sig in _flatten(doc):
@@ -170,9 +138,8 @@ def document_to_dataframe(doc: dict) -> pd.DataFrame:
     _reorder_columns(df)
     return df
 
-
 def documents_to_dataframe(docs: list[dict]) -> pd.DataFrame:
-    """Convert a list of MongoDB documents to a single unioned DataFrame."""
+
     if not docs:
         return pd.DataFrame()
     import warnings
@@ -186,9 +153,8 @@ def documents_to_dataframe(docs: list[dict]) -> pd.DataFrame:
     _reorder_columns(df)
     return df
 
-
 def _reorder_columns(df: pd.DataFrame) -> None:
-    """Move synthetic_pk and _id to front; is_deleted and updated_at to back."""
+
     front = [c for c in ("synthetic_pk", "_id") if c in df.columns]
     back  = [c for c in ("is_deleted", "updated_at") if c in df.columns]
     mid   = [c for c in df.columns if c not in front + back]
